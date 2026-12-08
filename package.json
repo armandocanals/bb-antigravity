@@ -1,20 +1,36 @@
 {
-  "name": "bb-plugin-antigravity",
-  "version": "0.1.0",
+  "name": "bb-plugin-antigravity-acp",
+  "version": "0.2.0",
+  "description": "Run bb threads on Google Antigravity through its native ACP server (agy acp). Unofficial; not affiliated with Google.",
+  "author": {
+    "name": "Armando Canals",
+    "url": "https://github.com/armandocanals"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/armandocanals/bb-antigravity#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/armandocanals/bb-antigravity.git"
+  },
+  "bugs": {
+    "url": "https://github.com/armandocanals/bb-antigravity/issues"
+  },
   "type": "module",
   "keywords": [
     "bb-plugin",
     "antigravity",
+    "agy",
     "acp",
-    "gemini"
+    "gemini",
+    "provider"
   ],
   "engines": {
     "bb": ">=0.51",
     "bbPluginSdk": ">=0.6.216"
   },
   "bb": {
-    "name": "Antigravity",
-    "description": "Run bb threads on Google Antigravity through its native ACP server.",
+    "name": "Antigravity (ACP)",
+    "description": "Run bb threads on Google Antigravity through agy’s native ACP server: live models, thinking levels, fork, and optional Gemini API key sign-in. Unofficial.",
     "branding": {
       "icon": "./icons/antigravity.svg"
     },
@@ -22,7 +38,9 @@
     "host": "./host.ts",
     "app": "./app.tsx"
   },
-  "bbMarketplace": {},
+  "bbMarketplace": {
+    "category": "agents-and-providers"
+  },
   "dependencies": {
     "@get-bb/plugin-sdk": "0.6.216",
     "@radix-ui/react-slot": "^1.5.0",
@@ -54,7 +72,6 @@
     "tailwind-merge": "^3.7.0",
     "vaul": "^1.1.2"
   },
-  "description": "Run bb threads on Google Antigravity through its native ACP server (agy acp).",
   "scripts": {
     "build": "bb plugin build",
     "typecheck": "tsc --noEmit",

@@ -1,6 +1,8 @@
-# bb-plugin-antigravity
+# Antigravity (ACP) for bb
 
 Run bb threads on **Google Antigravity**, using the native ACP server in the Antigravity CLI (`agy acp`).
+
+Plugin id `antigravity-acp` · package `bb-plugin-antigravity-acp` · by [Armando Canals](https://github.com/armandocanals) · MIT license. This is an unofficial community plugin, not affiliated with or endorsed by Google.
 
 The plugin registers an `antigravity` provider. Each thread launches `agy acp` through the ACP bridge in bb's plugin SDK. Models, thinking level and modes come from your Antigravity account, so new Gemini releases show up without a plugin update.
 
@@ -16,13 +18,13 @@ agy acp --login
 
 ## Install
 
-From a local checkout:
+From GitHub:
 
 ```bash
-npm install
-bb plugin build .
-bb plugin install "$PWD" --yes
+bb plugin install git:github.com/armandocanals/bb-antigravity --yes
 ```
+
+Or find **Antigravity (ACP)** in the bb marketplace (`bb plugin search antigravity`). From a local checkout, run `npm install && bb plugin build . && bb plugin install "$PWD" --yes`.
 
 After that, pick **Antigravity** in the provider picker, or:
 
@@ -54,7 +56,7 @@ bb antigravity models    # models, thinking levels and modes on your account
 bb antigravity login     # how to sign in
 ```
 
-`doctor` exits 1 when something is wrong, so you can use it in scripts. The settings page (**Extensions → Plugins → Antigravity**) shows the same check, and runs it once the first time you open the page.
+`doctor` exits 1 when something is wrong, so you can use it in scripts. The settings page (**Extensions → Plugins → Antigravity (ACP)**) shows the same check, and runs it once the first time you open the page.
 
 ## Settings
 
@@ -70,7 +72,7 @@ bb antigravity login     # how to sign in
 Changed settings apply to the next thread. You don't need to reload.
 
 ```bash
-bb plugin config antigravity set sandbox true
+bb plugin config antigravity-acp set sandbox true
 ```
 
 ## Using a Gemini API key (Gemini 4 Neon and more)
@@ -78,10 +80,10 @@ bb plugin config antigravity set sandbox true
 agy offers some models only when it signs in with a Gemini API key, not with a Google account. As of agy 1.5.26 that includes Gemini 4 Neon, Carbon and Argon, plus the Gemini 3.x models. To use them in bb:
 
 1. Create a key at https://aistudio.google.com/apikey. Usage is billed to that key's Google Cloud project, not to your Antigravity quota.
-2. Paste it into **Extensions → Plugins → Antigravity → Gemini API key**, or:
+2. Paste it into **Extensions → Plugins → Antigravity (ACP) → Gemini API key**, or:
 
    ```bash
-   bb plugin config antigravity set geminiApiKey "<your key>"
+   bb plugin config antigravity-acp set geminiApiKey "<your key>"
    ```
 
 3. Run `bb antigravity doctor`. It should say `API key valid` and list the extra models, which then appear in bb's model picker.
@@ -130,7 +132,7 @@ Layout:
 ## Uninstall
 
 ```bash
-bb plugin remove antigravity
+bb plugin remove antigravity-acp
 ```
 
 This removes the plugin, its stored key and its stored check result. If you used an API key, also delete `~/.gemini/antigravity-bb-api-key`. The plugin never changes the rest of `~/.gemini` or other plugins.

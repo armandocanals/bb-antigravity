@@ -417,7 +417,7 @@ function renderDoctor(status: Status): string {
     lines.push(`ACP        FAILED at ${p.stage}: ${p.error ?? "unknown error"}`);
     if (p.authRequired && status.authMode === "google") lines.push(`           ${SIGN_IN_HINT}`);
     if (p.authRequired && status.authMode === "api-key") {
-      lines.push(`           Check the "Gemini API key" setting: bb plugin config antigravity`);
+      lines.push(`           Check the "Gemini API key" setting: bb plugin config antigravity-acp`);
     }
     return lines.join("\n");
   }
