@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { summarizeSession } from "./acp-probe.ts";
 import { resolveAgy } from "./discover.ts";
-import { buildLaunchSpec, bridgeOptions, parseDirList } from "./launch.ts";
+import { PERMISSION_MODES, buildLaunchSpec, bridgeOptions, parseDirList } from "./launch.ts";
 
 const base = { agyCommand: "/u/.local/bin/agy", sandbox: false, disableTelemetry: false, processPerSession: false, extraDirs: [] };
 
@@ -137,4 +137,10 @@ test("checkGeminiApiKey sends the key as a header, not in the URL", async () => 
   const offline = await checkGeminiApiKey("k", { fetchImpl: async () => { throw new Error("ENOTFOUND"); } });
   assert.equal(offline.ok, false);
   assert.match(offline.error ?? "", /Could not reach/);
+});
+
+test("offers only permission modes bb's ACP bridge accepts", () => {
+  // The SDK's ACP bridge throws on "auto" at thread start.
+  assert.deepEqual([...PERMISSION_MODES], ["accept-edits", "full"]);
+  assert.ok(!(PERMISSION_MODES as readonly string[]).includes("auto"));
 });

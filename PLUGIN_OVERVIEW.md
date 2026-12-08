@@ -18,7 +18,7 @@ agy acp --login
 
 - **An `antigravity` provider** in bb's picker. Its models are read live from your account, so new Gemini releases show up without a plugin update.
 - **Thinking level** (Low · Medium · High · Extra) in bb's reasoning picker, and agy's **agent modes** (Default, Accept edits, Auto, Plan) as a per-thread option.
-- **bb's permission modes:** `accept-edits` approves edits inside the workspace without stopping the thread, and still asks about anything outside it. `auto` and `full` are also supported.
+- **bb's permission modes:** `accept-edits` approves edits inside the workspace without stopping the thread, and still asks about anything outside it. `full` (`--dangerously-skip-permissions`) is also supported.
 - **Thread fork**, image prompts, and bb's instructions delivered as agy's native system prompt.
 - **Optional Gemini API key sign-in**, which unlocks models a Google-account sign-in doesn't offer, such as **Gemini 4 Neon**. agy uses the key in a separate profile, so your Google login keeps working everywhere else.
 - **Launch settings:** sandboxed terminal, telemetry off, one worker per thread, extra workspace directories, and a custom `agy` path.

@@ -25,6 +25,7 @@ import {
   API_KEY_AUTH_METHOD,
   API_KEY_PROFILE,
   DISPLAY_NAME,
+  PERMISSION_MODES,
   PROVIDER_ID,
   THINKING_LEVELS,
   bridgeOptions,
@@ -190,7 +191,7 @@ export default async function plugin(bb: BbPluginApi) {
         supportsManualCompaction: false,
         supportsThreadArchive: false,
         supportsThreadRename: false,
-        permissionModes: ["accept-edits", "auto", "full"],
+        permissionModes: [...PERMISSION_MODES],
         reasoningLevels: [...THINKING_LEVELS],
       },
       reasoningLevels: [

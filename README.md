@@ -41,7 +41,7 @@ bb thread spawn --project <project-id> --provider antigravity --reasoning-level 
 | Models | Read live from your account. A Google sign-in on the free tier gets Gemini 4 Hydrogen; a Gemini API key adds Gemini 4 Neon, Carbon, Argon and the Gemini 3.x models (see below) |
 | Thinking level | Low · Medium · High · Extra, in bb's reasoning picker |
 | Agent mode | Default · Accept edits · Auto · Plan, as a per-thread option |
-| bb permission modes | `accept-edits` (approves edits inside the workspace and asks for anything outside it), `auto`, `full` (`--dangerously-skip-permissions`) |
+| bb permission modes | `accept-edits` (approves edits inside the workspace and asks for anything outside it), `full` (`--dangerously-skip-permissions`). bb's `auto` mode isn't available for ACP providers. |
 | bb instructions | Sent through agy's own system-prompt append, not pasted into your first message |
 | Thread fork | Yes, from the current end of the thread (agy supports `session/fork`) |
 | Images in prompts | Yes |
@@ -102,7 +102,6 @@ How it works:
 **bb's built-in `acp-antigravity`**, from the provider-acp plugin, also runs `agy acp`. This plugin adds:
 
 - thread fork
-- bb's `auto` permission mode
 - edits approved automatically in `accept-edits` mode, so the thread doesn't stop on an approval card for every file edit
 - launch flags (sandbox, telemetry, process-per-session, extra directories, agy path)
 - `doctor`, `status` and `models` commands

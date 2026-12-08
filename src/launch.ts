@@ -13,6 +13,11 @@ export const ACP_DIALECT = "antigravity-agy";
 
 /** The `thought_level` values `agy acp` advertises, lowest to highest. */
 export const THINKING_LEVELS = ["low", "medium", "high", "xhigh"] as const;
+
+// bb permission modes this provider offers. bb's ACP bridge rejects "auto" for
+// every ACP provider ("ACP does not support permission mode \"auto\""), so
+// offering it made bb start threads in a mode that fails on thread.start.
+export const PERMISSION_MODES = ["accept-edits", "full"] as const;
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
 export const DEFAULT_THINKING_LEVEL: ThinkingLevel = "high";
 
@@ -74,9 +79,9 @@ export function buildLaunchSpec(options: LaunchOptions): AntigravityLaunchSpec {
       supportedLevels: [...THINKING_LEVELS],
       defaultLevel: DEFAULT_THINKING_LEVEL,
     },
-    // Only bb's "full" permission mode maps to a CLI flag. "auto" and
-    // "accept-edits" are enforced by bb's bridge answering agy's per-tool
-    // permission requests, so agy keeps asking and bb decides.
+    // Only bb's "full" permission mode maps to a CLI flag. "accept-edits" is
+    // enforced by bb's bridge answering agy's per-tool permission requests,
+    // so agy keeps asking and bb decides.
     permissionCli: {
       full: ["--dangerously-skip-permissions"],
       insertAfterArgs: 1,
