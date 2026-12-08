@@ -4,7 +4,12 @@
 // a generic ACP bridge with an `antigravity` dialect. So this plugin registers
 // a first-class `antigravity` provider that launches `agy acp` through that
 // bridge. It does not download binaries, wrap stdio, edit another plugin's
-// settings, rewrite prompts, or touch ~/.gemini.
+// settings, or rewrite prompts.
+//
+// With a Gemini API key set (unlocks models a Google-account sign-in does not
+// offer, such as Gemini 4 Neon), agy runs in a profile of its own,
+// ~/.gemini/antigravity-bb-api-key, because agy remembers the chosen sign-in
+// method per profile. The user's Google login is never switched.
 
 import { mkdirSync } from "node:fs";
 import os from "node:os";
@@ -14,8 +19,11 @@ import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 
 import { probeAgyAcp, type ProbeResult } from "./src/acp-probe.ts";
+import { checkGeminiApiKey, type ApiKeyCheck } from "./src/api-key.ts";
 import { expandHome, readAgyVersion, resolveAgy, type ResolvedAgy } from "./src/discover.ts";
 import {
+  API_KEY_AUTH_METHOD,
+  API_KEY_PROFILE,
   DISPLAY_NAME,
   PROVIDER_ID,
   THINKING_LEVELS,
@@ -29,12 +37,14 @@ const INSTALL_COMMAND = "curl -fsSL https://antigravity.google/cli/install.sh | 
 const INSTALL_URL = "https://antigravity.google/cli";
 const SIGN_IN_HINT = "Run `agy acp --login` (or just `agy`) in a terminal on this machine and sign in with Google.";
 const LAST_PROBE_KEY = "lastProbe";
+const LAST_KEY_CHECK_KEY = "lastKeyCheck";
+const API_KEY_URL = "https://aistudio.google.com/apikey";
 const STATUS_CHANNEL = "status-changed";
 
 const optionSchema = z.object({ id: z.string(), name: z.string() });
 const probeSchema = z.object({
   ok: z.boolean(),
-  stage: z.enum(["spawn", "initialize", "session", "timeout"]).optional(),
+  stage: z.enum(["spawn", "initialize", "authenticate", "session", "timeout"]).optional(),
   error: z.string().optional(),
   authRequired: z.boolean().optional(),
   agentName: z.string().optional(),
@@ -62,6 +72,13 @@ const statusSchema = z.object({
     .optional(),
   agyConfigured: z.string(),
   launch: z.object({ command: z.string(), args: z.array(z.string()) }),
+  /** How agy signs in for bb threads. */
+  authMode: z.enum(["google", "api-key"]),
+  /** Absolute path of the agy profile used in API-key mode. */
+  apiKeyProfile: z.string().optional(),
+  apiKeyCheck: z
+    .object({ ok: z.boolean(), status: z.number().optional(), error: z.string().optional(), checkedAt: z.string() })
+    .optional(),
   lastProbe: probeSchema.optional(),
 });
 
@@ -107,9 +124,26 @@ export default async function plugin(bb: BbPluginApi) {
       experimental_multiline: true,
       description: "One absolute path per line. Each is passed as --add-dir so agy can read and edit it.",
     },
+    geminiApiKey: {
+      type: "string",
+      label: "Gemini API key",
+      default: "",
+      secret: true,
+      description:
+        `Optional. Sign agy in with a Gemini API key instead of your Google account, which unlocks models such as Gemini 4 Neon. ` +
+        `Usage is billed to the key's Google Cloud project. Get one at ${API_KEY_URL}. ` +
+        `bb threads then run in a separate agy profile (~/.gemini/${API_KEY_PROFILE}); your Google login is left as it is.`,
+    },
   });
 
   type Values = Awaited<ReturnType<typeof settings.get>>;
+
+  // The key lives only here and in bb's secret store. It reaches agy as an
+  // environment variable (below) and is never put in the launch spec, which
+  // bb persists with each session. deriveProviderOptions does not receive
+  // secret settings, so it reads whether a key is set from this variable.
+  let apiKey = "";
+  const readKey = (values: Partial<Values>) => String(values.geminiApiKey ?? "").trim();
 
   function launchFor(values: Partial<Values>): { spec: AntigravityLaunchSpec; agy: ResolvedAgy | undefined } {
     const agy = resolveAgy(String(values.agyPath ?? ""));
@@ -122,6 +156,7 @@ export default async function plugin(bb: BbPluginApi) {
       disableTelemetry: values.disableTelemetry === true,
       processPerSession: values.processPerSession === true,
       extraDirs: parseDirList(String(values.extraDirs ?? "")).map((dir) => path.resolve(expandHome(dir, home))),
+      ...(apiKey ? { appDataDir: API_KEY_PROFILE } : {}),
     });
     return { spec, agy };
   }
@@ -181,10 +216,30 @@ export default async function plugin(bb: BbPluginApi) {
     });
   }
 
-  register(await settings.get());
-  settings.onChange((next) => {
-    register(next);
-    bb.realtime.publish(STATUS_CHANNEL, { reason: "settings" });
+  bb.providers.experimental_contributeEnv(PROVIDER_ID, () =>
+    apiKey
+      ? [{ name: "GEMINI_API_KEY", value: apiKey, reason: "Gemini API key from the Antigravity plugin's settings" }]
+      : [],
+  );
+
+  const initial = await settings.get();
+  apiKey = readKey(initial);
+  register(initial);
+  settings.onChange(() => {
+    void (async () => {
+      // Re-read rather than trust the event payload for the secret field.
+      const next = await settings.get();
+      const previousKey = apiKey;
+      apiKey = readKey(next);
+      register(next);
+      bb.realtime.publish(STATUS_CHANNEL, { reason: "settings" });
+      if (apiKey !== previousKey) {
+        if (!apiKey) await bb.storage.kv.delete(LAST_KEY_CHECK_KEY);
+        // Primes the API-key profile (or re-checks Google sign-in) so the
+        // next thread starts in the right mode.
+        await runDoctor().catch((error: unknown) => bb.log.warn(`check after key change failed: ${String(error)}`));
+      }
+    })();
   });
   bb.onDispose(() => registration?.dispose());
 
@@ -194,10 +249,14 @@ export default async function plugin(bb: BbPluginApi) {
     const { spec, agy } = launchFor(values);
     const version = agy ? await readAgyVersion(agy.path) : undefined;
     const lastProbe = await bb.storage.kv.get<ProbeResult>(LAST_PROBE_KEY);
+    const apiKeyCheck = apiKey ? await bb.storage.kv.get<ApiKeyCheck>(LAST_KEY_CHECK_KEY) : undefined;
     return {
       providerId: PROVIDER_ID,
       agyConfigured: values.agyPath,
       launch: { command: spec.command, args: spec.args },
+      authMode: apiKey ? "api-key" : "google",
+      ...(apiKey ? { apiKeyProfile: path.join(os.homedir(), ".gemini", API_KEY_PROFILE) } : {}),
+      ...(apiKeyCheck ? { apiKeyCheck } : {}),
       ...(agy ? { agy: { ...agy, ...(version ? { version } : {}) } } : {}),
       ...(lastProbe ? { lastProbe } : {}),
     };
@@ -214,8 +273,26 @@ export default async function plugin(bb: BbPluginApi) {
           // entry instead of creating one per run.
           const cwd = path.join(os.tmpdir(), "bb-antigravity-doctor");
           mkdirSync(cwd, { recursive: true });
-          const probe = await probeAgyAcp({ command: spec.command, args: spec.args, cwd });
+          const key = apiKey;
+          const [probe, keyCheck] = await Promise.all([
+            probeAgyAcp({
+              command: spec.command,
+              args: spec.args,
+              cwd,
+              ...(key
+                ? {
+                    env: { ...process.env, GEMINI_API_KEY: key },
+                    // Selecting the method is saved in the plugin's own
+                    // profile (spec.args carries --app-data-dir), so this
+                    // also primes it for every thread that follows.
+                    authenticate: API_KEY_AUTH_METHOD,
+                  }
+                : {}),
+            }),
+            key ? checkGeminiApiKey(key) : Promise.resolve(undefined),
+          ]);
           await bb.storage.kv.set(LAST_PROBE_KEY, probe);
+          if (keyCheck) await bb.storage.kv.set(LAST_KEY_CHECK_KEY, keyCheck);
           bb.realtime.publish(STATUS_CHANNEL, { reason: "doctor", ok: probe.ok });
         }
         return await readStatus();
@@ -224,6 +301,12 @@ export default async function plugin(bb: BbPluginApi) {
       }
     })();
     return inflight;
+  }
+
+  // An API-key profile is primed on first use; do it now so the first thread
+  // after a bb restart does not fall back to the Google login.
+  if (apiKey) {
+    void runDoctor().catch((error: unknown) => bb.log.warn(`startup check failed: ${String(error)}`));
   }
 
   bb.rpc.register(rpcContract, {
@@ -264,7 +347,8 @@ export default async function plugin(bb: BbPluginApi) {
           }
           case "doctor": {
             const status = await runDoctor();
-            const healthy = status.agy !== undefined && status.lastProbe?.ok === true;
+            const healthy =
+              status.agy !== undefined && status.lastProbe?.ok === true && status.apiKeyCheck?.ok !== false;
             return { ...out(status, renderDoctor(status)), exitCode: healthy ? 0 : 1 };
           }
           case "models": {
@@ -307,6 +391,15 @@ function renderStatus(status: Status): string {
     lines.push(`agy        NOT INSTALLED — ${INSTALL_COMMAND}`);
   }
   lines.push(`Launch     ${[status.launch.command, ...status.launch.args].join(" ")}`);
+  lines.push(
+    status.authMode === "api-key"
+      ? `Sign-in    Gemini API key — agy profile ${status.apiKeyProfile}`
+      : "Sign-in    Google account (agy's default profile)",
+  );
+  if (status.apiKeyCheck) {
+    const k = status.apiKeyCheck;
+    lines.push(`API key    ${k.ok ? "valid" : `REJECTED — ${k.error ?? `HTTP ${k.status}`}`}`);
+  }
   if (status.lastProbe) {
     const p = status.lastProbe;
     lines.push(`Last check ${p.ok ? "ok" : "FAILED"} at ${p.checkedAt}${p.tier?.name ? ` — ${p.tier.name}` : ""}`);
@@ -322,7 +415,10 @@ function renderDoctor(status: Status): string {
   if (!status.agy || !p) return lines.join("\n").trimEnd();
   if (!p.ok) {
     lines.push(`ACP        FAILED at ${p.stage}: ${p.error ?? "unknown error"}`);
-    if (p.authRequired) lines.push(`           ${SIGN_IN_HINT}`);
+    if (p.authRequired && status.authMode === "google") lines.push(`           ${SIGN_IN_HINT}`);
+    if (p.authRequired && status.authMode === "api-key") {
+      lines.push(`           Check the "Gemini API key" setting: bb plugin config antigravity`);
+    }
     return lines.join("\n");
   }
   lines.push(`ACP        ${p.agentName ?? "agent"} ${p.agentVersion ?? ""} — session ok in ${p.durationMs}ms`.trimEnd());

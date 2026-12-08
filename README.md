@@ -27,14 +27,16 @@ bb plugin install "$PWD" --yes
 After that, pick **Antigravity** in the provider picker, or:
 
 ```bash
-bb thread spawn --provider antigravity --reasoning-level high --prompt "..."
+bb thread spawn --project <project-id> --provider antigravity --reasoning-level high --prompt "Summarize this repo"
 ```
+
+`bb project list` shows your project ids.
 
 ## What you get
 
 | | |
 |---|---|
-| Models | Read live from your account (today: Gemini 4 Hydrogen) |
+| Models | Read live from your account. A Google sign-in on the free tier gets Gemini 4 Hydrogen; a Gemini API key adds Gemini 4 Neon, Carbon, Argon and the Gemini 3.x models (see below) |
 | Thinking level | Low · Medium · High · Extra, in bb's reasoning picker |
 | Agent mode | Default · Accept edits · Auto · Plan, as a per-thread option |
 | bb permission modes | `accept-edits` (approves edits inside the workspace and asks for anything outside it), `auto`, `full` (`--dangerously-skip-permissions`) |
@@ -63,6 +65,7 @@ bb antigravity login     # how to sign in
 | `disableTelemetry` | off | Adds `--disable-telemetry` |
 | `processPerSession` | off | Adds `--process-per-session`, giving each thread its own worker process |
 | `extraDirs` | *(none)* | One path per line. Each one becomes `--add-dir` |
+| `geminiApiKey` | *(none)* | Secret. Signs agy in with a Gemini API key instead of your Google account. See below |
 
 Changed settings apply to the next thread. You don't need to reload.
 
@@ -70,9 +73,29 @@ Changed settings apply to the next thread. You don't need to reload.
 bb plugin config antigravity set sandbox true
 ```
 
+## Using a Gemini API key (Gemini 4 Neon and more)
+
+agy offers some models only when it signs in with a Gemini API key, not with a Google account. As of agy 1.5.26 that includes Gemini 4 Neon, Carbon and Argon, plus the Gemini 3.x models. To use them in bb:
+
+1. Create a key at https://aistudio.google.com/apikey. Usage is billed to that key's Google Cloud project, not to your Antigravity quota.
+2. Paste it into **Extensions → Plugins → Antigravity → Gemini API key**, or:
+
+   ```bash
+   bb plugin config antigravity set geminiApiKey "<your key>"
+   ```
+
+3. Run `bb antigravity doctor`. It should say `API key valid` and list the extra models, which then appear in bb's model picker.
+
+How it works:
+
+- agy remembers the chosen sign-in method per profile, for every program that uses that profile. So that your Google login keeps working in Antigravity and in bb's built-in `acp-antigravity`, the plugin runs agy for bb threads in a profile of its own: `agy acp --app-data-dir antigravity-bb-api-key`, which lives in `~/.gemini/antigravity-bb-api-key`. The plugin selects API-key sign-in once in that profile. It never changes your default profile.
+- bb stores the key in its secret store. The plugin passes it to agy as the `GEMINI_API_KEY` environment variable. bb does not record that value, and the key is never written into the launch command or the session data bb saves.
+- `doctor` checks the key directly against the Gemini API (sent in a header, never in the URL), because agy accepts any key until the first prompt.
+- Clear the setting to go back to your Google sign-in. Threads started in one mode keep their conversation in that mode's profile, so resume them in the same mode.
+
 ## How this compares
 
-**[amrtawfik160/bb-plugin-antigravity](https://github.com/amrtawfik160/bb-plugin-antigravity)**, the inspiration for this plugin, was written before `agy` had ACP. It downloads a third-party adapter (`agy-acp`) with no checksum check. That adapter runs `agy -p` once per turn. Wrapped around it is a 600-line stdio shim with a hard-coded model table, which is now stale. Because `agy -p` stops early, the shim also guesses when a turn ended too soon and sends "Continue" on its own. Separately, the plugin writes its entry into another plugin's settings and into `~/.bb/config.json`. It also deletes and replaces `~/.gemini/skills` with a symlink, and appends a "MANDATORY SKILL POLICY" to your prompts. This plugin does none of that: it has no download, no shim, no prompt rewriting, and writes nothing outside bb.
+**[amrtawfik160/bb-plugin-antigravity](https://github.com/amrtawfik160/bb-plugin-antigravity)**, the inspiration for this plugin, was written before `agy` had ACP. It downloads a third-party adapter (`agy-acp`) with no checksum check. That adapter runs `agy -p` once per turn. Wrapped around it is a 600-line stdio shim with a hard-coded model table, which is now stale. Because `agy -p` stops early, the shim also guesses when a turn ended too soon and sends "Continue" on its own. Separately, the plugin writes its entry into another plugin's settings and into `~/.bb/config.json`. It also deletes and replaces `~/.gemini/skills` with a symlink, and appends a "MANDATORY SKILL POLICY" to your prompts. This plugin does none of that: it has no download, no shim and no prompt rewriting. Outside bb, the only thing it creates is agy's separate API-key profile, and only if you set a key.
 
 **bb's built-in `acp-antigravity`**, from the provider-acp plugin, also runs `agy acp`. This plugin adds:
 
@@ -110,4 +133,4 @@ Layout:
 bb plugin remove antigravity
 ```
 
-This removes the plugin and its stored check result. It changes nothing in `~/.gemini` or in other plugins.
+This removes the plugin, its stored key and its stored check result. If you used an API key, also delete `~/.gemini/antigravity-bb-api-key`. The plugin never changes the rest of `~/.gemini` or other plugins.

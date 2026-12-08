@@ -122,11 +122,21 @@ function AntigravityPanel() {
               <Row label="Launch" tone="muted">
                 {[status.launch.command, ...status.launch.args].join(" ")}
               </Row>
+              <Row label="Sign-in method">
+                {status.authMode === "api-key" ? "Gemini API key" : "Google account"}
+              </Row>
+              {status.apiKeyCheck ? (
+                <Row label="API key" tone={status.apiKeyCheck.ok ? "good" : "bad"}>
+                  {status.apiKeyCheck.ok
+                    ? "valid"
+                    : `rejected · ${status.apiKeyCheck.error ?? `HTTP ${status.apiKeyCheck.status}`}`}
+                </Row>
+              ) : null}
               {probe ? (
                 <>
                   <Row label="Sign-in" tone={probe.ok ? "good" : "bad"}>
                     {probe.ok
-                      ? `ok${probe.tier?.name ? ` · ${probe.tier.name}` : ""}`
+                      ? `ok${probe.tier?.name ? ` · ${probe.tier.name}` : status.authMode === "api-key" ? " · API key" : ""}`
                       : probe.authRequired
                         ? "not signed in"
                         : `failed (${probe.stage})`}
@@ -159,7 +169,10 @@ function AntigravityPanel() {
             ) : null}
             {probe && !probe.ok ? (
               <div className="space-y-1 rounded-md border border-destructive/40 p-2 text-xs">
-                {probe.authRequired ? (
+                {probe.authRequired && status.authMode === "api-key" ? (
+                  <p>Check the Gemini API key in this plugin's settings, then check again.</p>
+                ) : null}
+                {probe.authRequired && status.authMode === "google" ? (
                   <p>
                     Run <code className="font-mono">agy acp --login</code> in a terminal on this machine and sign in with
                     Google, then check again.
@@ -170,10 +183,12 @@ function AntigravityPanel() {
             ) : null}
             {probe?.ok && probe.tier?.upgradeUri && probe.tier.id === "free-tier" ? (
               <p className="text-xs text-muted-foreground">
-                On the free quota.{" "}
+                On the free quota, which offers fewer models. Set a Gemini API key in this plugin's settings to use
+                models such as Gemini 4 Neon, or see the{" "}
                 <a className="underline" href={probe.tier.upgradeUri} target="_blank" rel="noreferrer">
-                  Upgrade options
+                  upgrade options
                 </a>
+                .
               </p>
             ) : null}
 

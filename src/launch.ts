@@ -24,7 +24,18 @@ export interface LaunchOptions {
   processPerSession: boolean;
   /** Extra workspace directories (`--add-dir`), already split and trimmed. */
   extraDirs: readonly string[];
+  /**
+   * agy profile directory, relative to ~/.gemini (`--app-data-dir`). Used for
+   * API-key mode: agy remembers the chosen sign-in method per profile, so a
+   * separate profile keeps the user's Google login untouched everywhere else.
+   */
+  appDataDir?: string;
 }
+
+/** The agy profile this plugin uses when a Gemini API key is set. */
+export const API_KEY_PROFILE = "antigravity-bb-api-key";
+/** agy's ACP auth method id for a Gemini API key. */
+export const API_KEY_AUTH_METHOD = "gemini-api-key";
 
 /** The `acpLaunchSpec` shape bb's ACP bridge validates (all JSON). */
 export interface AntigravityLaunchSpec {
@@ -48,6 +59,7 @@ export function buildLaunchSpec(options: LaunchOptions): AntigravityLaunchSpec {
   if (options.sandbox) args.push("--sandbox");
   if (options.disableTelemetry) args.push("--disable-telemetry");
   if (options.processPerSession) args.push("--process-per-session");
+  if (options.appDataDir) args.push("--app-data-dir", options.appDataDir);
   for (const dir of options.extraDirs) args.push("--add-dir", dir);
 
   return {

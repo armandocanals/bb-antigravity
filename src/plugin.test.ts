@@ -100,3 +100,41 @@ test("dialect auto-approves workspace edits and keeps native system prompt deliv
   });
   assert.equal(antigravityDialect.systemPromptParams?.("be brief", caps({})), undefined);
 });
+
+test("API-key mode runs agy in the plugin's own profile", async () => {
+  const { API_KEY_PROFILE } = await import("./launch.ts");
+  const spec = buildLaunchSpec({ ...base, appDataDir: API_KEY_PROFILE });
+  assert.deepEqual(spec.args, ["acp", "--app-data-dir", "antigravity-bb-api-key"]);
+  assert.deepEqual(spec.env, {}, "the key never goes in the persisted launch spec");
+});
+
+test("checkGeminiApiKey sends the key as a header, not in the URL", async () => {
+  const { checkGeminiApiKey } = await import("./api-key.ts");
+  let seenUrl = "";
+  let seenHeaders: Record<string, string> = {};
+  const ok = await checkGeminiApiKey("k-123", {
+    fetchImpl: async (url, init) => {
+      seenUrl = url;
+      seenHeaders = init.headers;
+      return { ok: true, status: 200, text: async () => "{}" };
+    },
+  });
+  assert.equal(ok.ok, true);
+  assert.ok(!seenUrl.includes("k-123"));
+  assert.equal(seenHeaders["x-goog-api-key"], "k-123");
+
+  const bad = await checkGeminiApiKey("nope", {
+    fetchImpl: async () => ({
+      ok: false,
+      status: 400,
+      text: async () => JSON.stringify({ error: { message: "API key not valid. Please pass a valid API key." } }),
+    }),
+  });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.status, 400);
+  assert.match(bad.error ?? "", /API key not valid/);
+
+  const offline = await checkGeminiApiKey("k", { fetchImpl: async () => { throw new Error("ENOTFOUND"); } });
+  assert.equal(offline.ok, false);
+  assert.match(offline.error ?? "", /Could not reach/);
+});

@@ -13,7 +13,7 @@ export interface ProbeOption {
 export interface ProbeResult {
   ok: boolean;
   /** Stage that failed, when `ok` is false. */
-  stage?: "spawn" | "initialize" | "session" | "timeout";
+  stage?: "spawn" | "initialize" | "authenticate" | "session" | "timeout";
   error?: string;
   /** True when the failure looks like "not signed in". */
   authRequired?: boolean;
@@ -115,12 +115,19 @@ export async function probeAgyAcp({
   args,
   cwd,
   env = process.env,
+  authenticate,
   timeoutMs = 45_000,
 }: {
   command: string;
   args: readonly string[];
   cwd: string;
   env?: NodeJS.ProcessEnv;
+  /**
+   * An ACP auth method to select before the session (headless). agy saves the
+   * choice in the profile it runs with, so only pass this with a profile of
+   * the plugin's own (`--app-data-dir`), never the user's default one.
+   */
+  authenticate?: string;
   timeoutMs?: number;
 }): Promise<ProbeResult> {
   const started = Date.now();
@@ -224,6 +231,19 @@ export async function probeAgyAcp({
         supportsFork: asObject(asObject(caps?.sessionCapabilities)?.fork) !== undefined,
         supportsImages: asObject(caps?.promptCapabilities)?.image === true,
       };
+
+      if (authenticate) {
+        const auth = await call("authenticate", { methodId: authenticate, _meta: { headless: true } });
+        if (auth.error) {
+          finish({
+            ok: false,
+            stage: "authenticate",
+            error: auth.error.message ?? `authenticate (${authenticate}) failed`,
+            authRequired: true,
+          });
+          return;
+        }
+      }
 
       const session = await call("session/new", { cwd, mcpServers: [] });
       if (session.error) {
