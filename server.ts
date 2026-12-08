@@ -78,7 +78,13 @@ const statusSchema = z.object({
   /** Absolute path of the agy profile used in API-key mode. */
   apiKeyProfile: z.string().optional(),
   apiKeyCheck: z
-    .object({ ok: z.boolean(), status: z.number().optional(), error: z.string().optional(), checkedAt: z.string() })
+    .object({
+      ok: z.boolean(),
+      unchecked: z.boolean().optional(),
+      status: z.number().optional(),
+      error: z.string().optional(),
+      checkedAt: z.string(),
+    })
     .optional(),
   lastProbe: probeSchema.optional(),
 });
@@ -349,7 +355,7 @@ export default async function plugin(bb: BbPluginApi) {
           case "doctor": {
             const status = await runDoctor();
             const healthy =
-              status.agy !== undefined && status.lastProbe?.ok === true && status.apiKeyCheck?.ok !== false;
+              status.agy !== undefined && status.lastProbe?.ok === true && !keyRejected(status);
             return { ...out(status, renderDoctor(status)), exitCode: healthy ? 0 : 1 };
           }
           case "models": {
@@ -399,7 +405,8 @@ function renderStatus(status: Status): string {
   );
   if (status.apiKeyCheck) {
     const k = status.apiKeyCheck;
-    lines.push(`API key    ${k.ok ? "valid" : `REJECTED — ${k.error ?? `HTTP ${k.status}`}`}`);
+    const detail = k.error ?? `HTTP ${k.status}`;
+    lines.push(`API key    ${k.ok ? "valid" : k.unchecked ? `could not check — ${detail}` : `REJECTED — ${detail}`}`);
   }
   if (status.lastProbe) {
     const p = status.lastProbe;
@@ -408,6 +415,11 @@ function renderStatus(status: Status): string {
     lines.push("Last check never — run `bb antigravity doctor`");
   }
   return lines.join("\n");
+}
+
+/** Google explicitly refused the key; a check that could not run does not count. */
+function keyRejected(status: Status): boolean {
+  return status.apiKeyCheck !== undefined && !status.apiKeyCheck.ok && status.apiKeyCheck.unchecked !== true;
 }
 
 function renderDoctor(status: Status): string {

@@ -126,10 +126,15 @@ function AntigravityPanel() {
                 {status.authMode === "api-key" ? "Gemini API key" : "Google account"}
               </Row>
               {status.apiKeyCheck ? (
-                <Row label="API key" tone={status.apiKeyCheck.ok ? "good" : "bad"}>
+                <Row
+                  label="API key"
+                  tone={status.apiKeyCheck.ok ? "good" : status.apiKeyCheck.unchecked ? "muted" : "bad"}
+                >
                   {status.apiKeyCheck.ok
                     ? "valid"
-                    : `rejected · ${status.apiKeyCheck.error ?? `HTTP ${status.apiKeyCheck.status}`}`}
+                    : `${status.apiKeyCheck.unchecked ? "couldn't check" : "rejected"} · ${
+                        status.apiKeyCheck.error ?? `HTTP ${status.apiKeyCheck.status}`
+                      }`}
                 </Row>
               ) : null}
               {probe ? (

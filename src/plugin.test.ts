@@ -134,9 +134,40 @@ test("checkGeminiApiKey sends the key as a header, not in the URL", async () => 
   assert.equal(bad.status, 400);
   assert.match(bad.error ?? "", /API key not valid/);
 
-  const offline = await checkGeminiApiKey("k", { fetchImpl: async () => { throw new Error("ENOTFOUND"); } });
+  assert.notEqual(bad.unchecked, true, "a 400 is a real rejection");
+});
+
+test("a network error or 5xx is reported as unchecked, not rejected, after one retry", async () => {
+  const { checkGeminiApiKey } = await import("./api-key.ts");
+  let calls = 0;
+  const offline = await checkGeminiApiKey("k", {
+    retryDelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+    },
+  });
+  assert.equal(calls, 2, "retries once");
   assert.equal(offline.ok, false);
-  assert.match(offline.error ?? "", /Could not reach/);
+  assert.equal(offline.unchecked, true);
+  assert.match(offline.error ?? "", /Could not reach the Gemini API: fetch failed \(ECONNRESET\)/);
+
+  const flaky = await checkGeminiApiKey("k", {
+    retryDelayMs: 0,
+    fetchImpl: async () => {
+      calls++;
+      if (calls === 3) throw new TypeError("fetch failed");
+      return { ok: true, status: 200, text: async () => "{}" };
+    },
+  });
+  assert.equal(flaky.ok, true, "a blip followed by success is valid");
+
+  const busy = await checkGeminiApiKey("k", {
+    retryDelayMs: 0,
+    fetchImpl: async () => ({ ok: false, status: 503, text: async () => "unavailable" }),
+  });
+  assert.equal(busy.unchecked, true);
+  assert.equal(busy.status, 503);
 });
 
 test("offers only permission modes bb's ACP bridge accepts", () => {
